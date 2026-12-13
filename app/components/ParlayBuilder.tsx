@@ -69,7 +69,6 @@ const formatKickoff = (iso: string) =>
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
-    timeZoneName: "short",
   });
 
 // yyyy-mm-dd in the viewer's local time zone, for the date inputs.
@@ -1020,8 +1019,18 @@ export function ParlayBuilder({
       (l) => pinnedSet.has(l.matchId) || (explain(l, formIndex).supports === true && !newsImpact(l, news).risky),
     );
     if (autoCount) {
-      const strong = usable.filter((l) => pinnedSet.has(l.matchId) || (l.prob >= 0.6 && l.odds <= 2.2));
-      if (distinct(strong) >= 2) usable = strong;
+      // strong favourites only; if there are too few, likely picks (50%+), and if even
+      // those are too few, say so rather than padding the slip with long shots
+      const strong = (minProb: number) =>
+        usable.filter((l) => pinnedSet.has(l.matchId) || (l.prob >= minProb && l.odds <= 2.2));
+      const pickable = distinct(strong(0.6)) >= 2 ? strong(0.6) : strong(0.5);
+      if (distinct(pickable) < 2) {
+        setQuery(null);
+        return setResults(
+          "Not enough strong, in-form picks in these dates. Widen the dates, add bet types or choose more leagues.",
+        );
+      }
+      usable = pickable;
     }
     if (distinct(usable) < (autoCount ? 2 : count)) {
       usable = pool;

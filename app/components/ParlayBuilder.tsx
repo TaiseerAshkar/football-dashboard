@@ -332,14 +332,123 @@ function DateField({ value, onChange }: { value: string; onChange: (v: string) =
 const field =
   "h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none transition-colors focus:border-accent";
 
-// The dashed tear line of a ticket, with a notch punched out of each side.
-function TicketCut() {
+const SWAP_ICON = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M16 3l4 4-4 4" />
+    <path d="M20 7H8" />
+    <path d="M8 21l-4-4 4-4" />
+    <path d="M4 17h12" />
+  </svg>
+);
+
+const SHOW_PLAYERS = 4;
+
+// One bet in an option: the match first (league, kick-off, both teams), then the
+// pick and its price, then why, including who is missing for either side.
+function LegRow({
+  p,
+  i,
+  formIndex,
+  news,
+  onSwap,
+}: {
+  p: Leg;
+  i: number;
+  formIndex: TeamForm[];
+  news: TeamAbsences[];
+  onSwap: () => void;
+}) {
+  const ex = explain(p, formIndex);
+  const tn = newsImpact(p, news);
+  const warn = ex.supports === false || tn.risky;
   return (
-    <div className="relative -mx-4 my-3.5" aria-hidden>
-      <div className="mx-4 border-t-2 border-dashed border-line" />
-      <span className="absolute left-0 top-0 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-background" />
-      <span className="absolute right-0 top-0 h-5 w-5 -translate-y-1/2 translate-x-1/2 rounded-full border border-line bg-background" />
-    </div>
+    <li className="rounded-xl border border-line bg-background/50 p-3 sm:p-3.5">
+      <div className="flex items-center justify-between gap-3 text-[11px] text-muted">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] font-bold text-white">
+            {i + 1}
+          </span>
+          <span className="truncate font-semibold uppercase tracking-wide">{p.league}</span>
+        </span>
+        <span className="shrink-0 tabular-nums">{formatKickoff(p.date)}</span>
+      </div>
+
+      <p className="mt-2 text-[15px] font-semibold leading-snug">
+        {p.home}
+        <span className="mx-1.5 text-xs font-medium text-muted">vs</span>
+        {p.away}
+      </p>
+
+      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Pick</p>
+          <p className="font-semibold leading-snug text-accent">
+            {p.pick}
+            {p.note && <span className="ml-1.5 text-xs font-normal text-warn">{p.note}</span>}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-lg font-bold leading-none tabular-nums">{p.odds.toFixed(2)}</p>
+          <p className="mt-1 text-[11px] tabular-nums text-muted">
+            {(p.prob * 100).toFixed(0)}% · {p.source}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2.5 space-y-2.5 text-xs leading-relaxed">
+        <p>
+          <span className={`mr-1 font-semibold ${warn ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
+            {warn ? "Heads up:" : "Why:"}
+          </span>
+          <span className="text-muted">{ex.text}</span>
+        </p>
+        {tn.teams.length > 0 && (
+          <div>
+            <p className={`mb-1.5 font-semibold ${tn.risky ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
+              Team news
+            </p>
+            <div className="space-y-1.5">
+              {tn.teams.map((t) => (
+                <div key={t.name} className="flex flex-wrap items-center gap-1">
+                  <span className="mr-1 font-medium">{t.name}</span>
+                  {t.players.slice(0, SHOW_PLAYERS).map((pl) => (
+                    <span
+                      key={pl.name}
+                      title={`${pl.reason}${pl.doubtful ? " (doubtful)" : ""}`}
+                      className={`rounded-md px-1.5 py-0.5 text-[11px] ${
+                        pl.key
+                          ? "bg-amber-500/15 font-semibold text-amber-700 dark:text-amber-300"
+                          : "bg-surface-2 text-muted"
+                      }`}
+                    >
+                      {pl.name}
+                      {pl.key && pl.detail ? ` · ${pl.detail}` : ""}
+                      {pl.doubtful ? " · doubtful" : ""}
+                    </span>
+                  ))}
+                  {t.players.length > SHOW_PLAYERS && (
+                    <span className="text-[11px] text-muted">+{t.players.length - SHOW_PLAYERS} more</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex justify-end">
+        <button
+          type="button"
+          onClick={onSwap}
+          aria-label={`Swap ${p.pick}`}
+          title="Replace this leg with another bet that keeps your total odds"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-muted transition hover:border-accent hover:bg-accent-soft hover:text-accent active:scale-95 sm:h-7"
+        >
+          {SWAP_ICON}
+          Swap
+        </button>
+      </div>
+    </li>
   );
 }
 
@@ -352,7 +461,6 @@ function OptionCard({
   saved,
   onSave,
   builtAt,
-  stake,
   onSwap,
   open,
   onToggle,
@@ -363,31 +471,39 @@ function OptionCard({
   formIndex: TeamForm[];
   news: TeamAbsences[];
   saved: boolean;
-  onSave: () => void;
+  onSave: (stake?: number) => void;
   builtAt: string;
-  stake: number;
   onSwap: (legIndex: number) => void;
   open: boolean;
   onToggle: () => void;
 }) {
+  // each option has its own stake, empty until the user types one
+  const [stakeText, setStakeText] = useState("");
+  const stake = Number(stakeText) > 0 ? Number(stakeText) : 0;
+  const chance = (built.chance * 100).toFixed(1);
+  const legs = `${built.picks.length} ${built.picks.length === 1 ? "leg" : "legs"}`;
+
   return (
     <article
-      className="card-lift fade-up relative flex flex-col rounded-2xl border border-line bg-surface p-4 pt-5 shadow-card"
+      className="fade-up flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
       style={{ animationDelay: `${index * 90}ms` }}
     >
-      <span aria-hidden className="absolute inset-x-6 top-0 h-1 rounded-b-full bg-accent" />
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Show"} option ${index + 1}`}
-        className="flex w-full items-center justify-between gap-2 text-left"
+        className="flex w-full items-center justify-between gap-3 border-b border-line bg-surface-2/50 px-4 py-3 text-left"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Option {index + 1}
+        <span>
+          <span className="block text-sm font-bold tracking-tight">Option {index + 1}</span>
+          <span className="block text-xs text-muted">
+            {legs} · {chance}% chance all hit
+          </span>
         </span>
-        <span className="flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-surface-2 text-muted">
+        <span className="flex items-center gap-3">
+          {!open && <span className="text-lg font-bold tabular-nums">x{built.odds.toFixed(2)}</span>}
+          <span className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-surface text-muted">
             <svg
               width="16"
               height="16"
@@ -405,141 +521,80 @@ function OptionCard({
           </span>
         </span>
       </button>
-      {!open && (
-        <p className="mt-2 text-sm">
-          <b className="tabular-nums">x{built.odds.toFixed(2)}</b> · {(built.chance * 100).toFixed(1)}% to hit ·{" "}
-          {built.picks.length} {built.picks.length === 1 ? "leg" : "legs"}
-          {stake > 0 && <> · returns {fmt2(stake * built.odds)}</>}
-        </p>
-      )}
+
       {open && (
-        <>
+        <div className="flex flex-col p-4">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total odds</p>
+              <p
+                className={`text-gradient font-extrabold leading-none tracking-tight tabular-nums ${built.odds >= 100 ? "text-4xl" : "text-5xl"}`}
+              >
+                x{built.odds.toFixed(2)}
+              </p>
+            </div>
+            <div className="text-right text-xs text-muted">
+              <p>
+                <b className="tabular-nums text-foreground">{chance}%</b> all hit
+              </p>
+              <p>
+                <b className="tabular-nums text-foreground">{(built.avgLeg * 100).toFixed(0)}%</b> avg leg
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(2, Math.min(100, built.chance * 100))}%` }} />
+          </div>
+          {!built.close && <p className="mt-2 text-xs text-muted">Closest I could get to {targetLabel} with these settings.</p>}
 
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
-        <div
-          className="h-full rounded-full bg-accent"
-          style={{ width: `${Math.max(2, Math.min(100, built.chance * 100))}%` }}
-        />
-      </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2.5">
+            <label className="flex items-center gap-2 text-xs font-medium text-muted">
+              Stake
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="1"
+                value={stakeText}
+                onChange={(e) => setStakeText(e.target.value)}
+                placeholder="Optional"
+                aria-label={`Stake for option ${index + 1}`}
+                className="h-9 w-24 rounded-lg border border-line bg-surface px-2.5 text-sm font-semibold text-foreground outline-none transition-colors focus:border-accent"
+              />
+            </label>
+            {stake > 0 ? (
+              <p className="text-right text-xs text-muted">
+                Returns <b className="text-base tabular-nums text-foreground">{fmt2(stake * built.odds)}</b>
+                <span className="ml-2 font-semibold tabular-nums text-good">+{fmt2(stake * built.odds - stake)}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-muted">Enter an amount to see the payout</p>
+            )}
+          </div>
 
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-wide text-muted">Total odds</div>
-          <div
-            className={`text-gradient font-extrabold leading-none tracking-tight tabular-nums ${built.odds >= 100 ? "text-4xl" : "text-5xl"}`}
-          >
-            x{built.odds.toFixed(2)}
+          <ol className="mt-4 space-y-2.5 text-sm">
+            {built.picks.map((p, i) => (
+              <LegRow key={`${p.matchId}-${p.pick}`} p={p} i={i} formIndex={formIndex} news={news} onSwap={() => onSwap(i)} />
+            ))}
+          </ol>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onSave(stake > 0 ? stake : undefined)}
+              disabled={saved}
+              className={`h-10 rounded-xl border text-sm font-semibold transition ${
+                saved ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:border-accent hover:text-accent"
+              }`}
+            >
+              {saved ? "✓ Saved" : "Save"}
+            </button>
+            <ShareButton
+              parlay={toShared(`Option ${index + 1}`, built.odds, built.chance, built.picks, builtAt)}
+              className="h-10 rounded-xl bg-accent text-sm font-semibold text-white transition hover:opacity-90"
+            />
           </div>
         </div>
-        {stake > 0 ? (
-          <div className="max-w-full rounded-xl bg-accent-soft px-3 py-2 text-right">
-            <div className="text-[11px] font-medium text-muted">Stake {stake} returns</div>
-            <div className="text-2xl font-extrabold leading-tight tabular-nums text-accent">
-              {fmt2(stake * built.odds)}
-            </div>
-            <div className="text-[11px] font-semibold tabular-nums text-good">
-              profit +{fmt2(stake * built.odds - stake)}
-            </div>
-          </div>
-        ) : (
-          <p className="max-w-[9rem] text-right text-xs text-muted">Enter a stake above to see your payout</p>
-        )}
-      </div>
-      <p className="mt-2 text-xs text-muted">
-        <b className="tabular-nums text-foreground">{(built.chance * 100).toFixed(1)}%</b> chance all hit ·{" "}
-        <b className="tabular-nums text-foreground">{(built.avgLeg * 100).toFixed(0)}%</b> avg leg
-      </p>
-      {!built.close && (
-        <p className="mt-2 text-xs text-muted">Closest I could get to {targetLabel} with these settings.</p>
-      )}
-
-      <TicketCut />
-      <ol className="divide-y divide-line text-sm">
-        {built.picks.map((p, i) => (
-          <li key={`${p.matchId}-${p.pick}`} className="py-2.5">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[10px] font-bold text-accent">
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium leading-snug">
-                  {p.pick}
-                  {p.note && <span className="ml-1.5 text-xs font-normal text-warn">{p.note}</span>}
-                </p>
-                <p className="text-xs leading-snug text-muted">
-                  {p.match} · {p.league} · {formatKickoff(p.date)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="font-semibold tabular-nums">{p.odds.toFixed(2)}</p>
-                <p className="text-[11px] tabular-nums text-muted">
-                  {(p.prob * 100).toFixed(0)}% · {p.source}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onSwap(i)}
-                  aria-label={`Swap ${p.pick}`}
-                  title="Replace this leg with another bet that keeps your total odds"
-                  className="mt-1.5 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 text-xs font-semibold text-muted transition hover:border-accent hover:bg-accent-soft hover:text-accent active:scale-95 sm:h-7"
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden
-                  >
-                    <path d="M16 3l4 4-4 4" />
-                    <path d="M20 7H8" />
-                    <path d="M8 21l-4-4 4-4" />
-                    <path d="M4 17h12" />
-                  </svg>
-                  Swap
-                </button>
-              </div>
-            </div>
-            <p className="mt-1.5 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
-              {(() => {
-                const ex = explain(p, formIndex);
-                const tn = newsImpact(p, news);
-                const warn = ex.supports === false || tn.risky;
-                return (
-                  <>
-                    <span className={`font-semibold ${warn ? "text-amber-500" : "text-accent"}`}>
-                      {warn ? "Heads up: " : "Why: "}
-                    </span>
-                    {ex.text}
-                    {tn.note && <span className={`mt-1 block ${tn.risky ? "text-amber-600 dark:text-amber-400" : "text-muted"}`}>{tn.note}</span>}
-                  </>
-                );
-              })()}
-            </p>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={saved}
-          className={`h-10 rounded-xl border text-sm font-semibold transition ${
-            saved
-              ? "border-accent bg-accent-soft text-accent"
-              : "border-line bg-surface hover:border-accent hover:text-accent"
-          }`}
-        >
-          {saved ? "✓ Saved" : "Save"}
-        </button>
-        <ShareButton
-          parlay={toShared(`Option ${index + 1}`, built.odds, built.chance, built.picks, builtAt)}
-          className="h-10 rounded-xl border border-line bg-surface text-sm font-semibold transition hover:border-accent hover:text-accent"
-        />
-      </div>
-        </>
       )}
     </article>
   );
@@ -772,6 +827,7 @@ function SavedList({
 
 const chip =
   "rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground";
+const chipOn = "rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent transition-colors";
 
 export function ParlayBuilder({
   legs,
@@ -809,7 +865,7 @@ export function ParlayBuilder({
   const [notice, setNotice] = useState<string | null>(null);
   const [results, setResults] = useState<Built[] | string | null>(null);
   const [saved, setSaved] = useState<SavedParlay[]>([]);
-  const [stake, setStake] = useState("10");
+  const [leagues, setLeagues] = useState<string[]>([]); // empty = every league
   const [pinned, setPinned] = useState<string[]>([]);
   const [query, setQuery] = useState<{ pool: Leg[]; low: number; high: number; pinned: string[]; centre?: number } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -830,18 +886,7 @@ export function ParlayBuilder({
     setFrom(localDate(today));
     setTo(localDate(addDays(today, 6)));
     setSaved(loadSaved()); // saved parlays live in this browser only
-    try {
-      const s = localStorage.getItem("parlay-stake");
-      if (s !== null) setStake(s);
-    } catch {}
   }, []);
-
-  function changeStake(value: string) {
-    setStake(value);
-    try {
-      localStorage.setItem("parlay-stake", value);
-    } catch {}
-  }
 
   // Looks up the finished results for saved parlays that are still pending and
   // marks each leg (and the parlay) won or lost. Manual choices are never overridden.
@@ -888,7 +933,7 @@ export function ParlayBuilder({
     });
   }
 
-  function saveBuilt(b: Built) {
+  function saveBuilt(b: Built, stake?: number) {
     const sig = signature(b.picks);
     updateSaved((prev) => {
       if (prev.some((p) => signature(p.picks) === sig)) return prev;
@@ -900,7 +945,7 @@ export function ParlayBuilder({
         odds: b.odds,
         chance: b.chance,
         status: "pending",
-        stake: Number(stake) > 0 ? Number(stake) : undefined,
+        stake,
         picks: b.picks.map((p) => ({
           pick: p.pick,
           match: p.match,
@@ -938,9 +983,10 @@ export function ParlayBuilder({
     const start = new Date(`${from}T00:00:00`).getTime();
     const end = new Date(`${to}T23:59:59.999`).getTime();
     const now = Date.now();
+    const only = new Set(leagues);
     return (l: Leg) => {
       const t = new Date(l.date).getTime();
-      return t > now && t >= start && t <= end;
+      return t > now && t >= start && t <= end && (only.size === 0 || only.has(l.league));
     };
   };
 
@@ -1130,6 +1176,9 @@ export function ParlayBuilder({
     return [...byMatch.values()].sort((a, b) => a.date.localeCompare(b.date));
   })();
 
+  // competitions that have odds, in the usual order
+  const leagueNames = [...new Set(legs.map((l) => l.league))];
+
   const built = results && typeof results !== "string" ? results : null;
   const confirmMatches = confirm ? new Set(confirm.map((c) => c.id)).size : 0;
 
@@ -1259,19 +1308,40 @@ export function ParlayBuilder({
           </button>
         </div>
 
-        <label className="mt-4 block max-w-[12rem] text-sm font-medium">
-          <span className="mb-1.5 block text-muted">Stake (optional)</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="1"
-            value={stake}
-            onChange={(e) => changeStake(e.target.value)}
-            placeholder="e.g. 10"
-            className={field}
-          />
-        </label>
+        <div className="mt-5">
+          <p className="mb-2 text-sm font-medium text-muted">
+            Leagues <span className="font-normal">(optional)</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={leagues.length === 0}
+              onClick={() => setLeagues([])}
+              className={leagues.length === 0 ? chipOn : chip}
+            >
+              All leagues
+            </button>
+            {leagueNames.map((name) => {
+              const on = leagues.includes(name);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setLeagues((prev) => (on ? prev.filter((x) => x !== name) : [...prev, name]));
+                    setConfirm(null);
+                  }}
+                  className={on ? chipOn : chip}
+                >
+                  {on && "✓ "}
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">Choose one or more to build only from those competitions.</p>
+        </div>
 
         <div className="mt-5">
           <p className="mb-2 text-sm font-medium text-muted">
@@ -1419,16 +1489,15 @@ export function ParlayBuilder({
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-3">
             {built.map((b, i) => (
               <OptionCard
-                key={i}
+                key={`${i}-${signature(b.picks)}`}
                 built={b}
                 index={i}
                 targetLabel={targetLabel}
                 formIndex={formIndex}
                 news={news}
                 saved={saved.some((p) => signature(p.picks) === signature(b.picks))}
-                onSave={() => saveBuilt(b)}
+                onSave={(stake) => saveBuilt(b, stake)}
                 builtAt={meta.fetchedAt ?? new Date().toISOString()}
-                stake={Number(stake) > 0 ? Number(stake) : 0}
                 onSwap={(legIndex) => swapLeg(i, legIndex)}
                 open={open[i] ?? true}
                 onToggle={() => setOpen((prev) => prev.map((v, k) => (k === i ? !v : v)))}

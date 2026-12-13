@@ -35,11 +35,22 @@ function describe(name: string, t: TeamAbsences) {
 // Does team news make this bet riskier? A team backed to win (or not lose) that is
 // without a key player or four-plus players is a risk; so is "over" or "both teams
 // to score" when either side is without a key scorer.
-export function newsImpact(leg: Leg, list: TeamAbsences[]): { risky: boolean; note: string | null } {
-  if (leg.kind === "player" || list.length === 0) return { risky: false, note: null };
+export function newsImpact(
+  leg: Leg,
+  list: TeamAbsences[],
+): { risky: boolean; note: string | null; teams: { name: string; players: TeamAbsences["players"] }[] } {
+  const none = { risky: false, note: null, teams: [] };
+  if (leg.kind === "player" || list.length === 0) return none;
   const h = find(list, leg.home, leg.date);
   const a = find(list, leg.away, leg.date);
-  if (!h && !a) return { risky: false, note: null };
+  if (!h && !a) return none;
+  // key players first, then confirmed absences before doubts
+  const order = (t: TeamAbsences) =>
+    [...t.players].sort((x, y) => Number(y.key) - Number(x.key) || Number(x.doubtful) - Number(y.doubtful));
+  const teams = [
+    ...(h ? [{ name: leg.home, players: order(h) }] : []),
+    ...(a ? [{ name: leg.away, players: order(a) }] : []),
+  ];
 
   const pick = leg.pick;
   const backsHome = pick === `${leg.home} to win` || pick === `${leg.home} or draw`;
@@ -55,5 +66,5 @@ export function newsImpact(leg: Leg, list: TeamAbsences[]): { risky: boolean; no
   }
 
   const parts = [h && describe(leg.home, h), a && describe(leg.away, a)].filter(Boolean);
-  return { risky, note: parts.length ? `Team news: ${parts.join("; ")}.` : null };
+  return { risky, note: parts.length ? `Team news: ${parts.join("; ")}.` : null, teams };
 }

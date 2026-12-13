@@ -342,6 +342,23 @@ const SWAP_ICON = (
 
 const SHOW_PLAYERS = 4;
 
+// Legs from the other options that could replace leg `i` of this one: never a match
+// this option already has in another leg, and never the same bet again.
+function borrowable(built: Built, i: number, others: { built: Built; index: number }[]) {
+  const used = new Set(built.picks.filter((_, k) => k !== i).map((p) => p.matchId));
+  const key = (l: Leg) => `${l.matchId}|${l.pick}`;
+  const seen = new Set([key(built.picks[i])]);
+  const out: { leg: Leg; from: number }[] = [];
+  for (const o of others) {
+    for (const l of o.built.picks) {
+      if (used.has(l.matchId) || seen.has(key(l))) continue;
+      seen.add(key(l));
+      out.push({ leg: l, from: o.index });
+    }
+  }
+  return out;
+}
+
 // One bet in an option: the match first (league, kick-off, both teams), then the
 // pick and its price, then why, including who is missing for either side.
 function LegRow({
@@ -350,12 +367,16 @@ function LegRow({
   formIndex,
   news,
   onSwap,
+  borrow,
+  onBorrow,
 }: {
   p: Leg;
   i: number;
   formIndex: TeamForm[];
   news: TeamAbsences[];
   onSwap: () => void;
+  borrow: { leg: Leg; from: number }[]; // legs from the other options that can take this slot
+  onBorrow: (leg: Leg) => void;
 }) {
   const ex = explain(p, formIndex);
   const tn = newsImpact(p, news);
@@ -435,7 +456,31 @@ function LegRow({
         )}
       </div>
 
-      <div className="mt-2.5 flex justify-end">
+      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+        {borrow.length > 0 && (
+          <select
+            value=""
+            onChange={(e) => {
+              const pick = borrow[Number(e.target.value)];
+              if (pick) onBorrow(pick.leg);
+            }}
+            aria-label={`Replace ${p.pick} with a leg from another option`}
+            className="h-8 max-w-full rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-muted transition hover:border-accent hover:text-accent sm:h-7"
+          >
+            <option value="">Take from another option…</option>
+            {[...new Set(borrow.map((b) => b.from))].map((from) => (
+              <optgroup key={from} label={`Option ${from + 1}`}>
+                {borrow.map((b, k) =>
+                  b.from === from ? (
+                    <option key={k} value={k}>
+                      {b.leg.pick} · {b.leg.home} v {b.leg.away} · {b.leg.odds.toFixed(2)}
+                    </option>
+                  ) : null,
+                )}
+              </optgroup>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           onClick={onSwap}
@@ -461,6 +506,8 @@ function OptionCard({
   onSave,
   builtAt,
   onSwap,
+  others,
+  onBorrow,
   open,
   onToggle,
 }: {
@@ -473,6 +520,8 @@ function OptionCard({
   onSave: (stake?: number) => void;
   builtAt: string;
   onSwap: (legIndex: number) => void;
+  others: { built: Built; index: number }[];
+  onBorrow: (legIndex: number, leg: Leg) => void;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -536,7 +585,7 @@ function OptionCard({
               <b className="tabular-nums text-foreground">{avgLeg}%</b> avg leg
             </p>
           </div>
-          {!built.close && <p className="mt-2 text-xs text-muted">Closest I could get to {targetLabel} with these settings.</p>}
+          {!built.close && <p className="mt-2 text-xs text-muted">Outside your target of {targetLabel}.</p>}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2.5">
             <label className="flex items-center gap-2 text-xs font-medium text-muted">
@@ -565,7 +614,16 @@ function OptionCard({
 
           <ol className="mt-4 space-y-2.5 text-sm">
             {built.picks.map((p, i) => (
-              <LegRow key={`${p.matchId}-${p.pick}`} p={p} i={i} formIndex={formIndex} news={news} onSwap={() => onSwap(i)} />
+              <LegRow
+                key={`${p.matchId}-${p.pick}`}
+                p={p}
+                i={i}
+                formIndex={formIndex}
+                news={news}
+                onSwap={() => onSwap(i)}
+                borrow={borrowable(built, i, others)}
+                onBorrow={(leg) => onBorrow(i, leg)}
+              />
             ))}
           </ol>
 
@@ -861,6 +919,7 @@ export function ParlayBuilder({
   const [query, setQuery] = useState<{ pool: Leg[]; low: number; high: number; pinned: string[]; centre?: number } | null>(null);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState<boolean[]>([true, true, true]);
+  const [buildNo, setBuildNo] = useState(0); // new cards (and empty stakes) for each build
   const checkedOnce = useRef(false);
 
   // Default range: today to a week from now (set after load so the server and
@@ -1039,11 +1098,28 @@ export function ParlayBuilder({
     }
     const out = autoCount ? buildAuto(usable, lowOdds, highOdds, new Set(pins), centre) : build(usable, count, lowOdds, highOdds, new Set(pins), centre);
     setResults(out);
-    if (typeof out !== "string") setOpen(out.map(() => true)); // a fresh build starts with every option open
+    if (typeof out !== "string") {
+      setOpen(out.map(() => true)); // a fresh build starts with every option open
+      setBuildNo((n) => n + 1);
+    }
     setQuery(typeof out === "string" ? null : { pool: usable, low: lowOdds, high: highOdds, pinned: pins, centre });
   }
 
   // Replaces one leg with the next-best bet that keeps the total odds in range.
+  // Puts a leg from another option into this slot. Everything is already loaded, so
+  // it costs no credits; the totals are worked out again from the new set of legs.
+  function borrowLeg(optionIndex: number, legIndex: number, leg: Leg) {
+    if (!query || !Array.isArray(results)) return;
+    setNotice(null);
+    setResults(
+      results.map((r, k) => {
+        if (k !== optionIndex) return r;
+        const picks = r.picks.map((p, j) => (j === legIndex ? leg : p));
+        return finish(picks, r.name, r.blurb, query.low, query.high, [...r.tried, `${leg.matchId}|${leg.pick}`]);
+      }),
+    );
+  }
+
   function swapLeg(optionIndex: number, legIndex: number) {
     if (!query || !Array.isArray(results)) return;
     const b = results[optionIndex];
@@ -1490,7 +1566,7 @@ export function ParlayBuilder({
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-3">
             {built.map((b, i) => (
               <OptionCard
-                key={`${i}-${signature(b.picks)}`}
+                key={`${buildNo}-${i}`}
                 built={b}
                 index={i}
                 targetLabel={targetLabel}
@@ -1500,6 +1576,8 @@ export function ParlayBuilder({
                 onSave={(stake) => saveBuilt(b, stake)}
                 builtAt={meta.fetchedAt ?? new Date().toISOString()}
                 onSwap={(legIndex) => swapLeg(i, legIndex)}
+                others={built.flatMap((o, k) => (k === i ? [] : [{ built: o, index: k }]))}
+                onBorrow={(legIndex, leg) => borrowLeg(i, legIndex, leg)}
                 open={open[i] ?? true}
                 onToggle={() => setOpen((prev) => prev.map((v, k) => (k === i ? !v : v)))}
               />

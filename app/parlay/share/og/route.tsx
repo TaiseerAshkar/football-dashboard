@@ -50,7 +50,7 @@ export async function GET(request: Request) {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 28, color: "#8b9bb0" }}>
           <div style={{ display: "flex" }}>Football Dashboard · Parlay builder</div>
-          <div style={{ display: "flex", color: "#22c55e", fontWeight: 700 }}>{(parlay.chance * 100).toFixed(1)}% to hit</div>
+          <div style={{ display: "flex", color: "#22c55e", fontWeight: 700 }}>{`${Math.round((parlay.picks.reduce((s, p) => s + p.prob, 0) / Math.max(1, parlay.picks.length)) * 100)}% avg leg`}</div>
         </div>
 
         <div style={{ display: "flex", alignItems: "flex-end", marginTop: 20 }}>
@@ -58,8 +58,7 @@ export async function GET(request: Request) {
             {`x${parlay.odds.toFixed(2)}`}
           </div>
           <div style={{ display: "flex", flexDirection: "column", marginLeft: 36, marginBottom: 8, fontSize: 32, color: "#8b9bb0" }}>
-            <div style={{ display: "flex" }}>{`${parlay.picks.length}-leg ${parlay.plan.toLowerCase()} parlay`}</div>
-            <div style={{ display: "flex" }}>{`${(parlay.chance * 100).toFixed(1)}% chance all hit`}</div>
+            <div style={{ display: "flex" }}>{`${parlay.picks.length}-leg parlay`}</div>
           </div>
         </div>
 

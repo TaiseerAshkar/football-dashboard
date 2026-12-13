@@ -479,7 +479,7 @@ function OptionCard({
   // each option has its own stake, empty until the user types one
   const [stakeText, setStakeText] = useState("");
   const stake = Number(stakeText) > 0 ? Number(stakeText) : 0;
-  const chance = (built.chance * 100).toFixed(1);
+  const avgLeg = (built.avgLeg * 100).toFixed(0);
   const legs = `${built.picks.length} ${built.picks.length === 1 ? "leg" : "legs"}`;
 
   return (
@@ -497,7 +497,7 @@ function OptionCard({
         <span>
           <span className="block text-sm font-bold tracking-tight">Option {index + 1}</span>
           <span className="block text-xs text-muted">
-            {legs} · {chance}% chance all hit
+            {legs} · {avgLeg}% avg leg
           </span>
         </span>
         <span className="flex items-center gap-3">
@@ -532,17 +532,9 @@ function OptionCard({
                 x{built.odds.toFixed(2)}
               </p>
             </div>
-            <div className="text-right text-xs text-muted">
-              <p>
-                <b className="tabular-nums text-foreground">{chance}%</b> all hit
-              </p>
-              <p>
-                <b className="tabular-nums text-foreground">{(built.avgLeg * 100).toFixed(0)}%</b> avg leg
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(2, Math.min(100, built.chance * 100))}%` }} />
+            <p className="text-right text-xs text-muted">
+              <b className="tabular-nums text-foreground">{avgLeg}%</b> avg leg
+            </p>
           </div>
           {!built.close && <p className="mt-2 text-xs text-muted">Closest I could get to {targetLabel} with these settings.</p>}
 
@@ -730,7 +722,7 @@ function SavedList({
                     x{p.odds.toFixed(2)} · {p.picks.length} {p.picks.length === 1 ? "leg" : "legs"}
                   </p>
                   <p className="text-xs text-muted">
-                    {(p.chance * 100).toFixed(1)}% to hit · saved{" "}
+                    saved{" "}
                     {new Date(p.savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>

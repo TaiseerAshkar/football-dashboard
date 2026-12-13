@@ -22,7 +22,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const origin = host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "";
 
-  const title = `x${parlay.odds.toFixed(2)} parlay · ${parlay.picks.length} ${parlay.picks.length === 1 ? "leg" : "legs"} · ${(parlay.chance * 100).toFixed(1)}% to hit`;
+  const title = `x${parlay.odds.toFixed(2)} parlay · ${parlay.picks.length} ${parlay.picks.length === 1 ? "leg" : "legs"} · ${Math.round((parlay.picks.reduce((s, p) => s + p.prob, 0) / Math.max(1, parlay.picks.length)) * 100)}% avg leg`;
   const first = parlay.picks.slice(0, 4).map((p) => `${p.pick} (${p.odds.toFixed(2)})`).join(" · ");
   const rest = parlay.picks.length - 4;
   const description = rest > 0 ? `${first} · +${rest} more` : first;
@@ -108,21 +108,14 @@ async function Shared({ searchParams }: { searchParams: Search }) {
           </span>
         </div>
 
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
-          <div
-            className="h-full rounded-full bg-accent"
-            style={{ width: `${Math.max(2, Math.min(100, parlay.chance * 100))}%` }}
-          />
-        </div>
-
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-surface-2 p-2.5">
             <div className="text-[11px] leading-tight text-muted">Total odds</div>
             <div className="mt-1 text-xl font-semibold tabular-nums">x{parlay.odds.toFixed(2)}</div>
           </div>
           <div className="rounded-xl bg-surface-2 p-2.5">
-            <div className="text-[11px] leading-tight text-muted">Chance all hit</div>
-            <div className="mt-1 text-xl font-semibold tabular-nums">{(parlay.chance * 100).toFixed(1)}%</div>
+            <div className="text-[11px] leading-tight text-muted">Avg leg</div>
+            <div className="mt-1 text-xl font-semibold tabular-nums">{Math.round((parlay.picks.reduce((s, p) => s + p.prob, 0) / Math.max(1, parlay.picks.length)) * 100)}%</div>
           </div>
         </div>
 

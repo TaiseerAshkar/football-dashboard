@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { newsImpact, type TeamAbsences } from "@/lib/teamNews";
 import { checkSavedParlays, loadCreditBalance, loadExtraOdds } from "@/app/parlay/actions";
 import { explain, type TeamForm } from "@/lib/explain";
 import {
@@ -76,12 +77,6 @@ const localDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-function risk(chance: number) {
-  if (chance >= 0.4) return { label: "Low risk", text: "text-good", bar: "bg-good" };
-  if (chance >= 0.15) return { label: "Medium risk", text: "text-warn", bar: "bg-warn" };
-  if (chance >= 0.05) return { label: "High risk", text: "text-bad", bar: "bg-bad" };
-  return { label: "Very high risk", text: "text-bad", bar: "bg-bad" };
-}
 
 const shuffle = <T,>(xs: T[]) => {
   const a = [...xs];
@@ -353,6 +348,7 @@ function OptionCard({
   index,
   targetLabel,
   formIndex,
+  news,
   saved,
   onSave,
   builtAt,
@@ -365,6 +361,7 @@ function OptionCard({
   index: number;
   targetLabel: string;
   formIndex: TeamForm[];
+  news: TeamAbsences[];
   saved: boolean;
   onSave: () => void;
   builtAt: string;
@@ -373,13 +370,12 @@ function OptionCard({
   open: boolean;
   onToggle: () => void;
 }) {
-  const r = risk(built.chance);
   return (
     <article
       className="card-lift fade-up relative flex flex-col rounded-2xl border border-line bg-surface p-4 pt-5 shadow-card"
       style={{ animationDelay: `${index * 90}ms` }}
     >
-      <span aria-hidden className={`absolute inset-x-6 top-0 h-1 rounded-b-full ${r.bar}`} />
+      <span aria-hidden className="absolute inset-x-6 top-0 h-1 rounded-b-full bg-accent" />
       <button
         type="button"
         onClick={onToggle}
@@ -389,10 +385,8 @@ function OptionCard({
       >
         <span className="text-xs font-semibold uppercase tracking-wide text-muted">
           Option {index + 1}
-          <span className="ml-1.5 normal-case text-accent">· {built.name}</span>
         </span>
         <span className="flex items-center gap-2">
-          <span className={`text-sm font-semibold ${r.text}`}>{r.label}</span>
           <span className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-surface-2 text-muted">
             <svg
               width="16"
@@ -420,11 +414,10 @@ function OptionCard({
       )}
       {open && (
         <>
-      <p className="mt-1 text-xs text-muted">{built.blurb}</p>
 
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
         <div
-          className={`h-full rounded-full ${r.bar}`}
+          className="h-full rounded-full bg-accent"
           style={{ width: `${Math.max(2, Math.min(100, built.chance * 100))}%` }}
         />
       </div>
@@ -512,12 +505,15 @@ function OptionCard({
             <p className="mt-1.5 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
               {(() => {
                 const ex = explain(p, formIndex);
+                const tn = newsImpact(p, news);
+                const warn = ex.supports === false || tn.risky;
                 return (
                   <>
-                    <span className={`font-semibold ${ex.supports === false ? "text-amber-500" : "text-accent"}`}>
-                      {ex.supports === false ? "Heads up: " : "Why: "}
+                    <span className={`font-semibold ${warn ? "text-amber-500" : "text-accent"}`}>
+                      {warn ? "Heads up: " : "Why: "}
                     </span>
                     {ex.text}
+                    {tn.note && <span className={`mt-1 block ${tn.risky ? "text-amber-600 dark:text-amber-400" : "text-muted"}`}>{tn.note}</span>}
                   </>
                 );
               })()}
@@ -539,7 +535,7 @@ function OptionCard({
           {saved ? "✓ Saved" : "Save"}
         </button>
         <ShareButton
-          parlay={toShared(built.name, built.odds, built.chance, built.picks, builtAt)}
+          parlay={toShared(`Option ${index + 1}`, built.odds, built.chance, built.picks, builtAt)}
           className="h-10 rounded-xl border border-line bg-surface text-sm font-semibold transition hover:border-accent hover:text-accent"
         />
       </div>
@@ -680,7 +676,7 @@ function SavedList({
                     x{p.odds.toFixed(2)} · {p.picks.length} {p.picks.length === 1 ? "leg" : "legs"}
                   </p>
                   <p className="text-xs text-muted">
-                    {p.plan} · {(p.chance * 100).toFixed(1)}% to hit · saved{" "}
+                    {(p.chance * 100).toFixed(1)}% to hit · saved{" "}
                     {new Date(p.savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
@@ -780,10 +776,12 @@ const chip =
 export function ParlayBuilder({
   legs,
   formIndex,
+  news,
   meta,
 }: {
   legs: Leg[];
   formIndex: TeamForm[];
+  news: TeamAbsences[];
   meta: { remaining: number | null; updated: string | null; fetchedAt: string | null };
 }) {
   const [countPreset, setCountPreset] = useState("auto");
@@ -965,19 +963,22 @@ export function ParlayBuilder({
       setQuery(null);
       return setResults("No matches with those bet types in that date range.");
     }
-    // Only bets that recent form backs up are used (a pinned game keeps all its bets).
+    // Only bets that recent form backs up, and that team news doesn't undercut (a key
+    // player or four-plus players missing), are used. A pinned game keeps all its bets.
     // On Auto only strong favourites are used too: at least 60% likely and no longer
     // than 2.2 odds. If that leaves too few matches, fall back and say so.
     const pinnedSet = new Set(pinned);
     const distinct = (list: Leg[]) => new Set(list.map((l) => l.matchId)).size;
-    let usable = pool.filter((l) => pinnedSet.has(l.matchId) || explain(l, formIndex).supports !== false);
+    let usable = pool.filter(
+      (l) => pinnedSet.has(l.matchId) || (explain(l, formIndex).supports !== false && !newsImpact(l, news).risky),
+    );
     if (autoCount) {
       const strong = usable.filter((l) => pinnedSet.has(l.matchId) || (l.prob >= 0.6 && l.odds <= 2.2));
       if (distinct(strong) >= 2) usable = strong;
     }
     if (distinct(usable) < (autoCount ? 2 : count)) {
       usable = pool;
-      setNotice("Not enough picks that recent form backs up in this range, so some picks here go against recent form.");
+      setNotice("Not enough picks that recent form and team news back up in this range, so some picks here go against them.");
     }
     const inPool = new Set(usable.map((l) => l.matchId));
     const pins = pinned.filter((id) => inPool.has(id));
@@ -1422,6 +1423,7 @@ export function ParlayBuilder({
                 index={i}
                 targetLabel={targetLabel}
                 formIndex={formIndex}
+                news={news}
                 saved={saved.some((p) => signature(p.picks) === signature(b.picks))}
                 onSave={() => saveBuilt(b)}
                 builtAt={meta.fetchedAt ?? new Date().toISOString()}

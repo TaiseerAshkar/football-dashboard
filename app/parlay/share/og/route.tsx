@@ -1,12 +1,5 @@
 import { ImageResponse } from "next/og";
-import { decodeParlay, riskLabel } from "@/lib/share";
-
-const RISK_COLOR: Record<string, string> = {
-  "Low risk": "#22c55e",
-  "Medium risk": "#fbbf24",
-  "High risk": "#f87171",
-  "Very high risk": "#f87171",
-};
+import { decodeParlay } from "@/lib/share";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
@@ -39,7 +32,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const risk = riskLabel(parlay.chance).label;
   const shown = parlay.picks.slice(0, 6);
   const more = parlay.picks.length - shown.length;
 
@@ -58,7 +50,7 @@ export async function GET(request: Request) {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 28, color: "#8b9bb0" }}>
           <div style={{ display: "flex" }}>Football Dashboard · Parlay builder</div>
-          <div style={{ display: "flex", color: RISK_COLOR[risk] ?? "#fbbf24", fontWeight: 700 }}>{risk}</div>
+          <div style={{ display: "flex", color: "#22c55e", fontWeight: 700 }}>{(parlay.chance * 100).toFixed(1)}% to hit</div>
         </div>
 
         <div style={{ display: "flex", alignItems: "flex-end", marginTop: 20 }}>

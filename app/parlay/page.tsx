@@ -4,6 +4,7 @@ import { ParlayBuilder } from "@/app/components/ParlayBuilder";
 import { ListSkeleton } from "@/app/components/Skeletons";
 import { buildFormIndex } from "@/lib/explain";
 import { getMatches } from "@/lib/football";
+import { getTeamNews } from "@/lib/injuries";
 import { LEAGUES } from "@/lib/leagues";
 import { buildOddsLegs, getOdds, ODDS_SPORTS } from "@/lib/odds";
 
@@ -14,11 +15,13 @@ export const metadata = { title: "Parlay builder" };
 async function Builder() {
   await connection(); // needs the real current time
   const now = Date.now();
-  const [results, formLists] = await Promise.all([
+  const [results, formLists, news] = await Promise.all([
     Promise.all(ODDS_SPORTS.map(async (s) => ({ sport: s, result: await getOdds(s.key) }))),
     // recent results (football-data.org, cached 5 min) used for the "why it could hit" lines;
     // if a league fails to load, its teams just get a shorter explanation
     Promise.all(LEAGUES.map((l) => getMatches(l.code))),
+    // injuries and suspensions for the next week (API-Football, cached 6 hours)
+    getTeamNews(now),
   ]);
   const formIndex = buildFormIndex(formLists.flatMap((r) => (r.ok ? [r.data] : [])));
   const legs = results.flatMap(({ sport, result }) =>
@@ -51,6 +54,7 @@ async function Builder() {
       <ParlayBuilder
         legs={legs}
         formIndex={formIndex}
+        news={news}
         meta={{
           remaining: remaining !== null && Number.isFinite(remaining) ? remaining : null,
           updated,
@@ -73,7 +77,7 @@ export default function ParlayPage() {
         </h1>
         <p className="relative mt-3 max-w-2xl text-sm text-muted">
           Choose how many games and the total odds. It builds three different options from this week&apos;s matches
-          using real bookmaker prices, safest first, and rates the risk of each.
+          using real bookmaker prices, recent form and team news.
         </p>
         <div className="relative mt-4 flex flex-wrap gap-2 text-xs font-medium">
           {["Real bookmaker odds", "3 options", "Swap any leg", "Share a link"].map((t) => (

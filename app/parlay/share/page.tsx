@@ -8,7 +8,7 @@ import { buildFormIndex, explain } from "@/lib/explain";
 import { getMatches } from "@/lib/football";
 import { LEAGUES } from "@/lib/leagues";
 import type { Leg, LegKind } from "@/lib/odds";
-import { decodeParlay, riskLabel, type SharedPick } from "@/lib/share";
+import { decodeParlay, type SharedPick } from "@/lib/share";
 
 type Search = Promise<{ d?: string }>;
 
@@ -22,7 +22,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const origin = host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "";
 
-  const title = `x${parlay.odds.toFixed(2)} parlay · ${parlay.picks.length} ${parlay.picks.length === 1 ? "leg" : "legs"} · ${riskLabel(parlay.chance).label}`;
+  const title = `x${parlay.odds.toFixed(2)} parlay · ${parlay.picks.length} ${parlay.picks.length === 1 ? "leg" : "legs"} · ${(parlay.chance * 100).toFixed(1)}% to hit`;
   const first = parlay.picks.slice(0, 4).map((p) => `${p.pick} (${p.odds.toFixed(2)})`).join(" · ");
   const rest = parlay.picks.length - 4;
   const description = rest > 0 ? `${first} · +${rest} more` : first;
@@ -91,7 +91,6 @@ async function Shared({ searchParams }: { searchParams: Search }) {
   const lists = await Promise.all(LEAGUES.map((l) => getMatches(l.code)));
   const formIndex = buildFormIndex(lists.flatMap((r) => (r.ok ? [r.data] : [])));
 
-  const r = riskLabel(parlay.chance);
   const built = new Date(parlay.builtAt).toLocaleString("en-GB", {
     day: "numeric",
     month: "short",
@@ -105,14 +104,13 @@ async function Shared({ searchParams }: { searchParams: Search }) {
       <article className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-            {parlay.plan} parlay · {parlay.picks.length} {parlay.picks.length === 1 ? "leg" : "legs"}
+            Parlay · {parlay.picks.length} {parlay.picks.length === 1 ? "leg" : "legs"}
           </span>
-          <span className={`text-sm font-semibold ${r.text}`}>{r.label}</span>
         </div>
 
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
           <div
-            className={`h-full rounded-full ${r.bar}`}
+            className="h-full rounded-full bg-accent"
             style={{ width: `${Math.max(2, Math.min(100, parlay.chance * 100))}%` }}
           />
         </div>

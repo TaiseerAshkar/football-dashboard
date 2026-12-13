@@ -963,14 +963,15 @@ export function ParlayBuilder({
       setQuery(null);
       return setResults("No matches with those bet types in that date range.");
     }
-    // Only bets that recent form backs up, and that team news doesn't undercut (a key
+    // Only bets that recent form backs up (a bet with no form data, like the leagues
+    // without a results source, doesn't count), and that team news doesn't undercut (a key
     // player or four-plus players missing), are used. A pinned game keeps all its bets.
     // On Auto only strong favourites are used too: at least 60% likely and no longer
     // than 2.2 odds. If that leaves too few matches, fall back and say so.
     const pinnedSet = new Set(pinned);
     const distinct = (list: Leg[]) => new Set(list.map((l) => l.matchId)).size;
     let usable = pool.filter(
-      (l) => pinnedSet.has(l.matchId) || (explain(l, formIndex).supports !== false && !newsImpact(l, news).risky),
+      (l) => pinnedSet.has(l.matchId) || (explain(l, formIndex).supports === true && !newsImpact(l, news).risky),
     );
     if (autoCount) {
       const strong = usable.filter((l) => pinnedSet.has(l.matchId) || (l.prob >= 0.6 && l.odds <= 2.2));
